@@ -1,0 +1,184 @@
+// FitFinder B2C Product Finder - Database Schema
+// This schema uses Prisma ORM for type-safe database access
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "./generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Categories table - Hierarchical category structure
+model Category {
+  id                String    @id @default(uuid())
+  name              String    @unique
+  slug              String    @unique
+  description       String?
+  parentCategoryId  String?
+  parentCategory    Category?  @relation("CategoryHierarchy", fields: [parentCategoryId], references: [id])
+  subCategories     Category[] @relation("CategoryHierarchy")
+  products          Product[]
+  imageUrl          String?
+  displayOrder      Int       @default(0)
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([parentCategoryId])
+  @@index([slug])
+  @@index([isActive])
+}
+
+// Products table - Main product information
+model Product {
+  id                String              @id @default(uuid())
+  name              String
+  slug              String              @unique
+  description       String
+  shortDescription  String?
+  categoryId        String
+  category          Category            @relation(fields: [categoryId], references: [id])
+  brand             String?
+  sku               String              @unique
+  price             Decimal             @db.Decimal(10, 2)
+  compareAtPrice    Decimal?            @db.Decimal(10, 2)
+  costPrice         Decimal?            @db.Decimal(10, 2)
+  currency          String              @default("USD")
+  stockQuantity     Int                 @default(0)
+  lowStockThreshold Int                 @default(10)
+  isAvailable       Boolean             @default(true)
+  isFeatured        Boolean             @default(false)
+  isNew             Boolean             @default(false)
+  rating            Decimal?            @db.Decimal(3, 2)
+  reviewCount       Int                 @default(0)
+  viewCount         Int                 @default(0)
+  salesCount        Int                 @default(0)
+  weight            Decimal?            @db.Decimal(10, 2)
+  weightUnit        String?             @default("kg")
+  dimensions        Json?               // {length, width, height, unit}
+  attributes        ProductAttribute[]
+  images            ProductImage[]
+  searchHistory     SearchHistory[]
+  userPreferences   UserPreference[]
+  tags              String[]
+  metadata          Json?               // Additional flexible data
+  seoTitle          String?
+  seoDescription    String?
+  seoKeywords       String[]
+  publishedAt       DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([categoryId])
+  @@index([slug])
+  @@index([sku])
+  @@index([isAvailable])
+  @@index([isFeatured])
+  @@index([price])
+  @@index([brand])
+  @@index([createdAt])
+}
+
+// ProductAttributes table - Flexible key-value attributes
+model ProductAttribute {
+  id             String   @id @default(uuid())
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attributeKey   String
+  attributeValue String
+  attributeType  String   @default("string") // string, number, boolean, color, size, etc.
+  displayOrder   Int      @default(0)
+  isFilterable   Boolean  @default(true)
+  isSearchable   Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([productId, attributeKey])
+  @@index([productId])
+  @@index([attributeKey])
+  @@index([attributeValue])
+  @@index([isFilterable])
+}
+
+// ProductImages table - Multiple images per product
+model ProductImage {
+  id           String   @id @default(uuid())
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url          String
+  altText      String?
+  caption      String?
+  displayOrder Int      @default(0)
+  isPrimary    Boolean  @default(false)
+  width        Int?
+  height       Int?
+  size         Int?     // File size in bytes
+  format       String?  // jpg, png, webp, etc.
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([productId])
+  @@index([isPrimary])
+}
+
+// UserPreferences table - User search preferences and history
+model UserPreference {
+  id              String         @id @default(uuid())
+  userId          String
+  preferredProductIds String[]    // Array of product IDs
+  preferredProducts   Product[]   @relation(references: [id])
+  preferences     Json           // Flexible preference data
+  searchHistory   SearchHistory[]
+  lastSearchedAt  DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([userId])
+  @@index([userId])
+}
+
+// SearchHistory table - Track user search patterns
+model SearchHistory {
+  id               String          @id @default(uuid())
+  userId           String?
+  userPreference   UserPreference? @relation(fields: [userId], references: [userId])
+  searchQuery      String
+  searchFilters    Json?          // Applied filters
+  productId        String?
+  product          Product?       @relation(fields: [productId], references: [id])
+  resultCount      Int            @default(0)
+  clickedProduct   Boolean        @default(false)
+  sessionId        String?
+  ipAddress        String?
+  userAgent        String?
+  createdAt        DateTime       @default(now())
+
+  @@index([userId])
+  @@index([productId])
+  @@index([searchQuery])
+  @@index([createdAt])
+  @@index([sessionId])
+}
+
+// Admin/Management tables
+
+// Users table - For future authentication
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  firstName     String?
+  lastName      String?
+  passwordHash  String
+  role          String    @default("customer") // customer, admin, manager
+  isActive      Boolean   @default(true)
+  lastLoginAt   DateTime?
+  emailVerified Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([email])
+  @@index([role])
+}
